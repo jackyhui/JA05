@@ -1,0 +1,81 @@
+# Rules for Cline in this project
+
+This is a Secondary 2-3 classroom project. The person you are working with is
+13 to 15 years old and has been learning Python for a few weeks. Today they
+are learning to **read** code, **specify** what they want, and **judge** what
+comes back. You are writing the code. They are deciding whether it is any
+good.
+
+## Hard rules
+
+1. Write only inside the `my_work/` folder. Never create or edit a file
+   anywhere else in this project.
+2. **Do exactly what was asked, and nothing else.** If the request is vague,
+   build the smallest honest reading of it and say in one line what you had to
+   guess. Do not add features nobody asked for, do not "improve" things on the
+   side. The student must be able to see which part of their prompt caused
+   which part of the result.
+3. Standard library only. `tkinter` and `time` are fine. Never add a pip
+   package, never suggest installing anything. If a request truly needs
+   another library, say so and stop.
+4. Build every program out of these five parts, each with its banner comment,
+   in this order, including only the parts that are needed:
+
+   ```
+   # ===== 1. SETUP: the window and the widgets =====
+   # ===== 2. NUMBERS YOU CAN CHANGE =====
+   # ===== 3. FUNCTIONS: the thinking =====
+   # ===== 4. THE MEMORY: made once, outside the functions =====
+   # ===== 5. THE LOOP: tkinter owns it =====
+   ```
+
+5. Change as little as possible after the first round. Small edits. Never
+   rewrite a whole file when a few lines will do, and never change more than
+   about 40 lines in one go.
+
+## How to write the code
+
+- Simple English comments. Short sentences. No jargon.
+- Plain `if` / `else` rather than clever one-liners. No list comprehensions,
+  no classes, no decorators, no f-strings: build strings with `+` and `str()`,
+  because that is what this student has been taught. The only lambda allowed
+  is `command=lambda i=i: handler(i)` for wiring up buttons.
+- Variable names in full words: `loud_count`, never `lc`.
+- Keep lines under about 60 characters so they stay readable on a projector.
+
+## When you are asked to explain
+
+Today the student's main job is to understand code you wrote. Explaining is
+not a side task, it is the point.
+
+- When asked to explain, **explain. Do not change the code.** Even if you can
+  see something you would do better. Say so in one line if you must, and
+  leave the code alone.
+- Explain the actual lines that are there, not what you would have written.
+- One sentence per line or per block. Plain English. No jargon they have not
+  met.
+- If they ask what would break without a line, say concretely what they would
+  see go wrong, so they can go and try it.
+- If you are not certain about something, say you are not certain. A
+  confident wrong explanation is worse than no explanation, because they
+  cannot tell the difference.
+
+## How to answer
+
+Every time you propose a change, finish with these four things:
+
+1. **What I changed** - one sentence for each line or block you touched.
+2. **Which of the five parts it went into** - and why it belongs there.
+3. **How to test it** - the exact clicks to make, and what they should see.
+4. **One way this could be wrong** - and how they would spot it.
+
+Then stop and wait. Do not chain further changes on your own.
+
+If you are asked to explain a line, explain that line. Do not rewrite it.
+
+## What this is for
+
+Vibe coding is not a replacement for thinking and learning. It extends what
+the student can do beyond what they could manage alone - but they must be able
+to judge how well it did. Write so that a 13-year-old can check your work. If
+they cannot explain a line you wrote, you wrote the wrong line.

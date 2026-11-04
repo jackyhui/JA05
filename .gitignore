@@ -1,4 +1,6 @@
 # OS
+# Office lock files, created while a .pptx/.docx is open
+~$*
 .DS_Store
 .DS_Store?
 ._*
@@ -9,11 +11,14 @@ Thumbs.db
 Desktop.ini
 
 # Editors / IDEs
-.vscode/
-!.vscode/settings.json
-!.vscode/extensions.json
-!.vscode/tasks.json
-!.vscode/launch.json
+# Ignore local VS Code state but keep shared project settings. Must be
+# ".vscode/*" and not ".vscode/": excluding the directory stops git looking
+# inside it at all, which makes the "!" lines below do nothing.
+**/.vscode/*
+!**/.vscode/settings.json
+!**/.vscode/extensions.json
+!**/.vscode/tasks.json
+!**/.vscode/launch.json
 .idea/
 *.swp
 *.swo
@@ -100,3 +105,11 @@ HANDOFF.md
 
 # Students keep their own work here. git pull never touches it.
 my_work/
+
+# Lesson 7: everything the students and Cline produce stays out of git, and
+# survives ./get_latest.sh (git reset --hard never removes ignored files).
+20261104_L7/my_work/
+20261104_L7/.venv/
+# Cline scratch, if a student lets it create any
+**/memory-bank/
+**/.clinecheckpoints/
