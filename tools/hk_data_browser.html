@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HK Open Data Explorer</title>
+<meta name="claude:search" content="An interactive explorer for Hong Kong government open data APIs: MTR next train times, KMB bus arrival estimates, and Hong Kong Observatory weather. Pick a source, fetch live JSON, click any value to get the Python path to it, and copy ready-to-run Python or MicroPython code. Every three-letter code is shown with its full name, and each source has a legend explaining its fields. Built as a teaching tool for a secondary school IoT course.">
+<style>
+:root{
+  --bg:#f6f8f7; --panel:#ffffff; --ink:#17231e; --mute:#64756e;
+  --line:#dbe4e0; --accent:#0b6b4f; --soft:#e7f2ed;
+  --bad:#b3261e; --code-bg:#13211c; --code-ink:#dfeee7; --code-hi:#2b4a3e;
+  --font-ui:-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
+  --font-mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-ui);font-size:15px;line-height:1.45}
+.wrap{position:fixed;inset:0;max-width:1180px;margin:0 auto;padding:8px 12px;
+      display:flex;flex-direction:column;gap:7px}
+
+header{flex:0 0 auto;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+h1{font-size:15px;margin:0;letter-spacing:-.01em;white-space:nowrap}
+
+/* controls are at least 44px tall so a finger can hit them */
+button,select,input{font:inherit;min-height:34px}
+
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:0;flex:0 0 auto}
+.tab{appearance:none;border:1px solid var(--line);background:var(--panel);color:var(--mute);
+     padding:0 13px;border-radius:999px;font-size:13px;cursor:pointer;min-height:30px}
+.tab[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:9px;margin:0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
+.row>div{flex:1 1 150px;min-width:0}
+.row>div.idcol{flex:0 1 185px}
+.row>div.go-wrap{flex:0 0 auto}
+label{display:block;font-size:10px;color:var(--mute);margin-bottom:2px;letter-spacing:.03em;text-transform:uppercase}
+select,input{width:100%;padding:5px 8px;border:1px solid var(--line);border-radius:7px;
+             background:var(--bg);color:var(--ink);font-size:14px}
+button.go{appearance:none;border:0;background:var(--accent);color:#fff;font-weight:600;
+          padding:0 20px;border-radius:7px;cursor:pointer}
+button.go:disabled{opacity:.55}
+
+.urlbar{font-family:var(--font-mono);font-size:12px;background:var(--soft);
+        border:1px solid var(--line);border-radius:7px;padding:6px 9px;margin-top:7px;
+        overflow-wrap:anywhere;white-space:normal}
+.statusline{height:19px;line-height:19px;margin-top:6px;font-size:12.5px;color:var(--mute);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.statusline b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.statusline a{color:var(--accent);margin-left:8px}
+.statusline.bad{color:var(--bad)}
+
+.legend h3{font-size:13px;color:var(--ink);margin:0 0 9px;font-weight:600}
+.legend dl{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;margin:0;font-size:14px}
+.legend dt{font-family:var(--font-mono);color:var(--accent);font-weight:600}
+.legend dd{margin:0;color:var(--ink)}
+.legend p{margin:11px 0 0;font-size:13.5px;color:var(--mute)}
+.legend h4{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute);margin:16px 0 6px;font-weight:600}
+.legend ul{margin:0;padding-left:18px;font-size:13.5px}
+.legend li{margin:5px 0}
+.legend a{color:var(--accent)}
+
+.split{display:grid;grid-template-columns:1fr 1fr;gap:8px;flex:1 1 auto;min-height:0}
+.split>.panel{display:flex;flex-direction:column;min-height:0;min-width:0}
+@media (max-width:1000px) and (min-height:640px){
+  .split{grid-template-columns:1fr;grid-template-rows:1.6fr 1fr} }
+/* very short, e.g. inside a fixed-height iframe: keep two columns and shed chrome */
+@media (max-height:470px){
+  h1{display:none}
+  .wrap{padding:6px 10px;gap:5px}
+  .panel{padding:7px}
+  .urlbar{display:none}
+}
+
+h2{font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--mute);margin:0 0 5px;font-weight:600}
+.jsonbox,.codebox{font-family:var(--font-mono);font-size:12.5px;background:var(--code-bg);color:var(--code-ink);
+  border-radius:8px;padding:10px;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;
+  white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+.jsonbox,.codebox{flex:1 1 auto;min-height:0;min-width:0}
+.legendbox{flex:1 1 auto;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch}
+.k{color:#8fd6b4} .s{color:#e6d08a} .n{color:#9fc7ea}
+.leaf{cursor:pointer;border-radius:4px;padding:2px 3px;margin:-2px 0}
+.leaf:hover{background:var(--code-hi)}
+.leaf.sel{background:var(--accent);color:#06211a;font-weight:600}
+.picked{font-family:var(--font-mono);font-size:12px;color:var(--accent);margin-top:7px;word-break:break-all}
+
+.codehead{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap}
+.seg{display:flex;gap:5px;flex-wrap:wrap;min-width:0}
+.seg button,button.copy{appearance:none;border:1px solid var(--line);background:var(--bg);color:var(--mute);
+  font-size:12px;padding:0 10px;border-radius:6px;cursor:pointer;min-height:29px}
+.seg button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+button.copy{border-color:var(--accent);color:var(--accent);font-weight:600;background:transparent}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>HK Open Data Explorer</h1>
+    <div class="tabs" role="tablist">
+    <button class="tab" role="tab" data-src="mtr" aria-selected="true">MTR next train</button>
+    <button class="tab" role="tab" data-src="kmb" aria-selected="false">KMB bus</button>
+      <button class="tab" role="tab" data-src="hko" aria-selected="false">HKO weather</button>
+    </div>
+  </header>
+
+  <div class="panel">
+    <div class="row" id="controls"></div>
+    <div class="urlbar" id="urlbar">—</div>
+    <div class="statusline" id="status">&nbsp;</div>
+  </div>
+
+  <div class="split">
+    <div class="panel">
+      <h2>What came back</h2>
+      <div class="jsonbox" id="json">Press Fetch.</div>
+      <div class="picked" id="picked"></div>
+    </div>
+    <div class="panel">
+      <div class="codehead">
+        <div class="seg">
+          <button id="paneCode" aria-pressed="true">Code</button>
+          <button id="paneHelp" aria-pressed="false">What the names mean</button>
+        </div>
+        <div class="seg" id="codeTools">
+          <button id="btnPy"  aria-pressed="true">Python</button>
+          <button id="btnMpy" aria-pressed="false">MicroPython</button>
+          <button class="copy" id="btnCopy">Copy</button>
+        </div>
+      </div>
+      <div class="codebox" id="code">—</div>
+      <div class="legend legendbox" id="legend" hidden></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ---------- MTR lines and stations, with the names behind the codes ----------
+const ST = {
+  NOP:"North Point", QUB:"Quarry Bay", YAT:"Yau Tong", TIK:"Tiu Keng Leng", TKO:"Tseung Kwan O",
+  LHP:"LOHAS Park", HAH:"Hang Hau", POA:"Po Lam",
+  WHA:"Whampoa", HOM:"Ho Man Tin", YMT:"Yau Ma Tei", MOK:"Mong Kok", PRE:"Prince Edward",
+  SKM:"Shek Kip Mei", KOT:"Kowloon Tong", LOF:"Lok Fu", WTS:"Wong Tai Sin", DIH:"Diamond Hill",
+  CHH:"Choi Hung", KOB:"Kowloon Bay", NTK:"Ngau Tau Kok", KWT:"Kwun Tong", LAT:"Lam Tin",
+  KET:"Kennedy Town", HKU:"HKU", SYP:"Sai Ying Pun", SHW:"Sheung Wan", CEN:"Central",
+  ADM:"Admiralty", WAC:"Wan Chai", CAB:"Causeway Bay", TIH:"Tin Hau", FOH:"Fortress Hill",
+  TAK:"Tai Koo", SWH:"Sai Wan Ho", SKW:"Shau Kei Wan", HFC:"Heng Fa Chuen", CHW:"Chai Wan",
+  TST:"Tsim Sha Tsui", JOR:"Jordan", SSP:"Sham Shui Po", CSW:"Cheung Sha Wan", LCK:"Lai Chi Kok",
+  KWF:"Kwai Fong", KWH:"Kwai Hing", TWH:"Tai Wo Hau", TSW:"Tsuen Wan",
+  HOK:"Hong Kong", KOW:"Kowloon", OLY:"Olympic", NAC:"Nam Cheong", LAK:"Lai King",
+  TSY:"Tsing Yi", SUN:"Sunny Bay", TUC:"Tung Chung", AIR:"Airport", AWE:"AsiaWorld-Expo",
+  DIS:"Disneyland Resort",
+  OCP:"Ocean Park", WCH:"Wong Chuk Hang", LET:"Lei Tung", SOH:"South Horizons",
+  EXC:"Exhibition Centre", HUH:"Hung Hom", MKK:"Mong Kok East", TAW:"Tai Wai", SHT:"Sha Tin",
+  FOT:"Fo Tan", RAC:"Racecourse", UNI:"University", TAP:"Tai Po Market", TWO:"Tai Wo",
+  FAN:"Fanling", SHS:"Sheung Shui", LOW:"Lo Wu", LMC:"Lok Ma Chau",
+  TUM:"Tuen Mun", SIH:"Siu Hong", TIS:"Tin Shui Wai", LOP:"Long Ping", YUL:"Yuen Long",
+  KSR:"Kam Sheung Road", TWW:"Tsuen Wan West", MEF:"Mei Foo", AUS:"Austin",
+  ETS:"East Tsim Sha Tsui", TKW:"To Kwa Wan", SUW:"Sung Wong Toi", KAT:"Kai Tak",
+  HIK:"Hin Keng", CKT:"Che Kung Temple", STW:"Sha Tin Wai", CIO:"City One",
+  TSH:"Tai Shui Hang", HEO:"Heng On", MOS:"Ma On Shan"
+};
+const LINES = {
+  TKL:{name:"Tseung Kwan O Line", st:["NOP","QUB","YAT","TIK","TKO","LHP","HAH","POA"]},
+  KTL:{name:"Kwun Tong Line",     st:["WHA","HOM","YMT","MOK","PRE","SKM","KOT","LOF","WTS","DIH","CHH","KOB","NTK","KWT","LAT","YAT","TIK"]},
+  ISL:{name:"Island Line",        st:["KET","HKU","SYP","SHW","CEN","ADM","WAC","CAB","TIH","FOH","NOP","QUB","TAK","SWH","SKW","HFC","CHW"]},
+  TWL:{name:"Tsuen Wan Line",     st:["CEN","ADM","TST","JOR","YMT","MOK","PRE","SSP","CSW","LCK","KWF","KWH","TWH","TSW"]},
+  TCL:{name:"Tung Chung Line",    st:["HOK","KOW","OLY","NAC","LAK","TSY","SUN","TUC"]},
+  AEL:{name:"Airport Express",    st:["HOK","KOW","TSY","AIR","AWE"]},
+  SIL:{name:"South Island Line",  st:["ADM","OCP","WCH","LET","SOH"]},
+  EAL:{name:"East Rail Line",     st:["ADM","EXC","HUH","MKK","KOT","TAW","SHT","FOT","RAC","UNI","TAP","TWO","FAN","SHS","LOW","LMC"]},
+  TML:{name:"Tuen Ma Line",       st:["TUM","SIH","TIS","LOP","YUL","KSR","TWW","MEF","NAC","AUS","ETS","HUH","HOM","TKW","SUW","DIH","KAT","HIK","TAW","CKT","STW","CIO","TSH","HEO","MOS"]},
+  DRL:{name:"Disneyland Resort Line", st:["SUN","DIS"]}
+};
+const HKO_TYPES = {
+  rhrread:"Current weather report", warnsum:"Warning summary",
+  warningInfo:"Warning details", flw:"Local forecast", fnd:"9-day forecast"
+};
+
+// ---------- what the field names mean ----------
+const LEGENDS = {
+  mtr:{ title:"Reading the MTR answer",
+    items:[["ttnt","Time To Next Train, in minutes. 0 means it is arriving"],
+           ["dest","Where that train terminates — a station code, same three letters"],
+           ["plat","Which platform it comes to"],
+           ["seq","1 is the next train, 2 the one after"],
+           ["UP / DOWN","The two directions. Which is which depends on the line"],
+           ["curr_time","The clock at MTR's end, so you can tell how fresh this is"]],
+    note:'Every station is a three-letter code: <b>TIK</b> is Tiu Keng Leng, <b>CEN</b> is Central. The line codes work the same way — <b>TCL</b> is the Tung Chung Line. The menus above show both.' },
+  kmb:{ title:"Reading the KMB answer",
+    items:[["eta","When the bus is expected, as a full date and time, not minutes"],
+           ["route","The route number, like 1 or 269D"],
+           ["dir","O = outbound, I = inbound"],
+           ["seq","Which stop along the route this is"],
+           ["rmk_en","A note in English, e.g. a scheduled bus rather than a real one"],
+           ["service_type","1 is the normal service. Higher numbers are variants"]],
+    note:'Type a place name to find a stop — English or Chinese. Every KMB stop has a 16-character ID, and that is what the API actually wants. Your own school is one of them.' },
+  hko:{ title:"Reading the HKO answer",
+    items:[["temperature.data","One entry per weather station, each with place and value"],
+           ["place","Where that reading was taken, e.g. Happy Valley"],
+           ["value","The number itself. The unit is in a separate field"],
+           ["unit","C for Celsius, percent for humidity, mm for rainfall"],
+           ["updateTime","When HKO last refreshed this"],
+           ["warningMessage","Empty when nothing is in force"]],
+    note:'<b>rhrread</b> means "regional hourly readings". <b>warnsum</b> is the warning summary — it returns an empty object when no warning is up, which is a correct answer, not an error.' }
+};
+
+const SPECS = {
+  mtr:[["MTR Next Train — dataset and spec","https://data.gov.hk/en-data/dataset/mtr-data2-nexttrain-data"]],
+  kmb:[["KMB ETA API specification (PDF)","https://data.etabus.gov.hk/datagovhk/kmb_eta_api_specification.pdf"]],
+  hko:[["HKO Open Data API documentation (PDF)","https://data.weather.gov.hk/weatherAPI/doc/HKO_Open_Data_API_Documentation.pdf"]]
+};
+const ALL_DATA = ["data.gov.hk — everything else Hong Kong publishes","https://data.gov.hk/en/"];
+
+const DEFAULT_STOP = { stop:"4EF36F2A0D5A3B2A", name_en:"CARMEL SECONDARY SCHOOL", name_tc:"迦密中學", lat:"22.310190", long:"114.179846" };
+let STOPS = [];           // the whole KMB stop list, fetched once
+
+const state = { src:"mtr", lang:"python", data:null, path:null, url:"" };
+
+
+// ---------- controls ----------
+function field(labelText, el){
+  const d = document.createElement("div");
+  const l = document.createElement("label"); l.textContent = labelText; l.htmlFor = el.id;
+  d.append(l, el); return d;
+}
+function sel(id, options, value){
+  const s = document.createElement("select"); s.id = id;
+  options.forEach(o => {
+    const op = document.createElement("option");
+    if (Array.isArray(o)) { op.value = o[0]; op.textContent = o[1]; } else { op.value = op.textContent = o; }
+    s.append(op);
+  });
+  if (value) s.value = value;
+  return s;
+}
+function stationOptions(lineCode){
+  return LINES[lineCode].st.map(c => [c, c + " — " + (ST[c] || c)]);
+}
+
+function buildControls(){
+  const c = document.getElementById("controls");
+  c.innerHTML = "";
+
+  if (state.src === "mtr"){
+    const line = sel("mtrLine", Object.keys(LINES).map(k => [k, k + " — " + LINES[k].name]), "TKL");
+    const sta  = sel("mtrSta", stationOptions("TKL"), "TIK");
+    line.addEventListener("change", () => {
+      sta.innerHTML = "";
+      stationOptions(line.value).forEach(([v,t]) => {
+        const o = document.createElement("option"); o.value = v; o.textContent = t; sta.append(o);
+      });
+      updateUrl();
+    });
+    c.append(field("Line", line), field("Station", sta));
+  }
+
+  if (state.src === "kmb"){
+    const what = sel("kmbWhat", [["stop-eta","Arrivals at one stop"],["route","All routes"]], "stop-eta");
+    const q = document.createElement("input");
+    q.id = "kmbQ"; q.placeholder = "type a place: carmel, kwun tong, 竹園…";
+    const matches = sel("kmbMatch", [["","— search above —"]], "");
+    const id = document.createElement("input");
+    id.id = "kmbId"; id.value = DEFAULT_STOP.stop;
+    id.readOnly = true; id.style.fontFamily = "var(--font-mono)"; id.style.fontSize = "12px";
+
+    q.addEventListener("input", () => searchStops(q.value));
+    matches.addEventListener("change", () => {
+      const s = STOPS.find(x => x.stop === matches.value);
+      if (s) { id.value = s.stop; showFound(s); what.value = "stop-eta"; updateUrl(); }
+    });
+    what.addEventListener("change", updateUrl);
+    const idField = field("Stop ID", id); idField.className = "idcol";
+    c.append(field("Ask for", what), field("Find a stop", q),
+             field("Matching stops", matches), idField);
+    loadStops();
+  }
+
+  if (state.src === "hko"){
+    const type = sel("hkoType", Object.entries(HKO_TYPES).map(([k,v]) => [k, k + " — " + v]), "rhrread");
+    const lang = sel("hkoLang", [["en","English"],["tc","繁體中文"],["sc","简体中文"]], "en");
+    c.append(field("Data type", type), field("Language", lang));
+  }
+
+  const go = document.createElement("button");
+  go.className = "go"; go.id = "go"; go.textContent = "Fetch";
+  go.addEventListener("click", fetchNow);
+  const w = document.createElement("div"); w.className = "go-wrap"; w.append(go);
+  c.append(w);
+
+  lastStop = ""; lastMetrics = ""; setStatus();       // KMB-only; never leak to another tab
+  renderLegend();
+  updateUrl();
+}
+
+async function loadStops(){
+  const m = document.getElementById("kmbMatch");
+  if (STOPS.length){ showFound(STOPS.find(s => s.stop === DEFAULT_STOP.stop) || DEFAULT_STOP); return; }
+  m.innerHTML = "<option>loading 6,700 stops…</option>";
+  try{
+    const r = await fetch("https://data.etabus.gov.hk/v1/transport/kmb/stop");
+    STOPS = (await r.json()).data;
+    m.innerHTML = "<option value=''>— type a place above —</option>";
+    const d = STOPS.find(s => /CARMEL SECONDARY/i.test(s.name_en));
+    if (d){ DEFAULT_STOP.stop = d.stop; const el = document.getElementById("kmbId");
+            if (el) el.value = d.stop; showFound(d); updateUrl(); }
+  }catch{ m.innerHTML = "<option value=''>could not load the stop list</option>"; }
+}
+
+function searchStops(q){
+  const m = document.getElementById("kmbMatch");
+  q = q.trim().toLowerCase();
+  if (!STOPS.length || q.length < 2){ m.innerHTML = "<option value=''>— type a place above —</option>"; return; }
+  const hits = STOPS.filter(s => s.name_en.toLowerCase().includes(q) || s.name_tc.includes(q)).slice(0, 60);
+  m.innerHTML = hits.length
+    ? hits.map(s => "<option value='" + s.stop + "'>" + s.name_en + "  ·  " + s.name_tc + "</option>").join("")
+    : "<option value=''>nothing matched</option>";
+  if (hits.length){
+    m.value = hits[0].stop;
+    const el = document.getElementById("kmbId"), w = document.getElementById("kmbWhat");
+    if (el) el.value = hits[0].stop;
+    if (w) w.value = "stop-eta";          // searching a stop means you want its arrivals
+    showFound(hits[0]); updateUrl();
+  }
+}
+
+let lastMetrics = "", lastStop = "";
+
+function setStatus(msg, bad){
+  const el = document.getElementById("status");
+  el.className = "statusline" + (bad ? " bad" : "");
+  el.innerHTML = msg !== undefined ? msg
+    : ((lastMetrics || "ready") + (lastStop ? "  ·  " + lastStop : ""));
+}
+
+function showFound(s){
+  if (!s) { lastStop = ""; return; }
+  lastStop = "<b>" + s.name_en + "</b> · " + s.name_tc +
+    '<a href="https://www.google.com/maps/search/?api=1&query=' + s.lat + "," + s.long +
+    '" target="_blank" rel="noopener">map</a>';
+  setStatus();
+}
+
+function renderLegend(){
+  const L = LEGENDS[state.src], el = document.getElementById("legend");
+  const links = SPECS[state.src].concat([ALL_DATA])
+    .map(([t,u]) => '<li><a href="' + u + '" target="_blank" rel="noopener">' + t + "</a></li>").join("");
+  el.innerHTML = "<h3>" + L.title + "</h3><dl>" +
+    L.items.map(([k,v]) => "<dt>" + k + "</dt><dd>" + v + "</dd>").join("") +
+    "</dl><p>" + L.note + "</p>" +
+    "<h4>The official spec</h4><ul>" + links + "</ul>" +
+    "<p>Public endpoints: no key, no sign-in. Be polite — ask once every few seconds, never in a tight loop.</p>";
+}
+
+function showPane(which){
+  const help = which === "help";
+  document.getElementById("code").hidden = help;
+  document.getElementById("legend").hidden = !help;
+  document.getElementById("codeTools").style.visibility = help ? "hidden" : "visible";
+  document.getElementById("paneHelp").setAttribute("aria-pressed", String(help));
+  document.getElementById("paneCode").setAttribute("aria-pressed", String(!help));
+}
+document.getElementById("paneCode").addEventListener("click", () => showPane("code"));
+document.getElementById("paneHelp").addEventListener("click", () => showPane("help"));
+
+function currentUrl(){
+  if (state.src === "mtr")
+    return "https://rt.data.gov.hk/v1/transport/mtr/getSchedule.php?line=" +
+           document.getElementById("mtrLine").value + "&sta=" + document.getElementById("mtrSta").value;
+  if (state.src === "kmb"){
+    const w = document.getElementById("kmbWhat").value;
+    return w === "stop-eta"
+      ? "https://data.etabus.gov.hk/v1/transport/kmb/stop-eta/" + document.getElementById("kmbId").value.trim()
+      : "https://data.etabus.gov.hk/v1/transport/kmb/" + w + "/";
+  }
+  return "https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=" +
+         document.getElementById("hkoType").value + "&lang=" + document.getElementById("hkoLang").value;
+}
+function updateUrl(){
+  state.url = currentUrl();
+  document.getElementById("urlbar").textContent = state.url;
+  renderCode();
+}
+document.addEventListener("change", e => { if (e.target.closest("#controls")) updateUrl(); });
+document.addEventListener("input",  e => { if (e.target.closest("#controls")) updateUrl(); });
+
+// ---------- fetch ----------
+async function fetchNow(){
+  const go = document.getElementById("go");
+  go.disabled = true;
+  document.getElementById("json").textContent = "Fetching…";
+  updateUrl();
+  const t0 = performance.now();
+  try{
+    const res = await fetch(state.url, {cache:"no-store"});
+    const text = await res.text();
+    lastMetrics = "<b>" + res.status + "</b> · <b>" + text.length.toLocaleString() +
+      "</b> bytes · <b>" + Math.round(performance.now()-t0) + "</b> ms";
+    setStatus();
+    let data;
+    try { data = JSON.parse(text); }
+    catch { throw new Error("That did not come back as JSON. First 200 characters:\n" + text.slice(0,200)); }
+    state.data = data; state.path = null;
+    document.getElementById("picked").textContent = "";
+    renderJson(data); renderCode();
+  } catch(ex){
+    setStatus(/Failed to fetch|NetworkError|Load failed/.test(ex.message)
+      ? "Could not reach it — check you are online."
+      : ex.message.split("\n")[0], true);
+    document.getElementById("json").textContent = "—";
+  } finally { go.disabled = false; }
+}
+
+// ---------- JSON with clickable values ----------
+function esc(s){ return String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+
+function walk(v, path, depth, out){
+  const pad = "  ".repeat(depth);
+  if (v === null || typeof v !== "object"){
+    out.push(pad + '<span class="leaf ' + (typeof v === "number" ? "n" : "s") +
+             '" data-path="' + esc(path) + '">' + esc(JSON.stringify(v)) + "</span>");
+    return;
+  }
+  if (Array.isArray(v)){
+    if (!v.length){ out.push(pad + "[]"); return; }
+    out.push(pad + "[");
+    v.forEach((item, i) => walk(item, path + "[" + i + "]", depth+1, out));
+    out.push(pad + "]"); return;
+  }
+  const keys = Object.keys(v);
+  if (!keys.length){ out.push(pad + "{}"); return; }
+  out.push(pad + "{");
+  keys.forEach(k => {
+    const p = path + '["' + k + '"]', child = v[k];
+    if (child === null || typeof child !== "object"){
+      out.push("  ".repeat(depth+1) + '<span class="k">"' + esc(k) + '"</span>: ' +
+        '<span class="leaf ' + (typeof child === "number" ? "n" : "s") +
+        '" data-path="' + esc(p) + '">' + esc(JSON.stringify(child)) + "</span>");
+    } else {
+      out.push("  ".repeat(depth+1) + '<span class="k">"' + esc(k) + '"</span>:');
+      walk(child, p, depth+2, out);
+    }
+  });
+  out.push(pad + "}");
+}
+
+function renderJson(data){
+  const out = []; walk(data, "data", 0, out);
+  const box = document.getElementById("json");
+  box.innerHTML = out.join("\n");
+  box.querySelectorAll(".leaf").forEach(el => {
+    el.addEventListener("click", () => {
+      box.querySelectorAll(".leaf.sel").forEach(x => x.classList.remove("sel"));
+      el.classList.add("sel");
+      state.path = el.dataset.path;
+      document.getElementById("picked").textContent = "selected:  " + state.path;
+      renderCode();
+    });
+  });
+}
+
+// ---------- code ----------
+function renderCode(){
+  const url = state.url || currentUrl(), pick = state.path || "data";
+  const note = state.path ? "" : "# Tap a value on the left to point this at one field.\n";
+  document.getElementById("code").textContent = state.lang === "python"
+    ? "import json, ssl, urllib.request, certifi\n\n" +
+      "def get_json(url):\n" +
+      "    ctx = ssl.create_default_context(cafile=certifi.where())\n" +
+      "    with urllib.request.urlopen(url, timeout=10, context=ctx) as r:\n" +
+      "        return json.load(r)\n\n" +
+      'url = "' + url + '"\n' + "data = get_json(url)\n\n" + note + "print(" + pick + ")\n"
+    : "import network, urequests, time\n\n" +
+      "# 1. join the Wi-Fi\n" +
+      "wlan = network.WLAN(network.STA_IF)\nwlan.active(True)\n" +
+      'wlan.connect("SSID", "PASSWORD")\n' +
+      "while not wlan.isconnected():\n    time.sleep(0.5)\n\n" +
+      "# 2. ask for the data\n" + 'url = "' + url + '"\n' +
+      "r = urequests.get(url)\ndata = r.json()\n" +
+      "r.close()                 # always close, or the board runs out of memory\n\n" +
+      note + "print(" + pick + ")\n";
+}
+
+// ---------- wiring ----------
+document.querySelectorAll(".tab").forEach(t => {
+  t.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach(x => x.setAttribute("aria-selected", String(x === t)));
+    state.src = t.dataset.src; state.data = null; state.path = null;
+    document.getElementById("json").textContent = "Press Fetch.";
+    document.getElementById("picked").textContent = "";
+    buildControls();
+  });
+});
+btnPy.addEventListener("click", () => { state.lang="python";
+  btnPy.setAttribute("aria-pressed","true"); btnMpy.setAttribute("aria-pressed","false"); renderCode(); });
+btnMpy.addEventListener("click", () => { state.lang="micropython";
+  btnMpy.setAttribute("aria-pressed","true"); btnPy.setAttribute("aria-pressed","false"); renderCode(); });
+btnCopy.addEventListener("click", async () => {
+  const txt = document.getElementById("code").textContent;
+  let ok = false;
+  try { await navigator.clipboard.writeText(txt); ok = true; }
+  catch {
+    const ta = document.createElement("textarea");
+    ta.value = txt; ta.style.position="fixed"; ta.style.opacity="0";
+    document.body.append(ta); ta.select();
+    try { ok = document.execCommand("copy"); } catch {}
+    ta.remove();
+  }
+  btnCopy.textContent = ok ? "Copied" : "Select it and copy";
+  setTimeout(() => { btnCopy.textContent = "Copy"; }, 2000);
+});
+
+buildControls();
+</script>
+</body>
+</html>
